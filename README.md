@@ -19,10 +19,11 @@ PP - это простое Android-приложение, разработанн�
 
 ## Требования
 
-- **Android Studio**: Arctic Fox или новее
+- **Android Studio**: Rabbit 2 (2026.2.2) или новее
+- **JDK**: 17 или новее
+- **Compile SDK**: 37.1 (Android 17)
 - **Min SDK**: 24 (Android 7.0)
 - **Target SDK**: 35 (Android 15)
-- **Kotlin**: 1.8+
 
 ## Лицензия
 

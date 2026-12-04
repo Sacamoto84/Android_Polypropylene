@@ -1,17 +1,21 @@
 package com.example.pp
 
-import android.annotation.SuppressLint
 import android.media.SoundPool
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Scaffold
@@ -34,10 +38,9 @@ import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
 
-    @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        //enableEdgeToEdge()
+        enableEdgeToEdge()
 
         val soundPool = SoundPool.Builder().setMaxStreams(10).build()
         val soundId = soundPool.load(this, R.raw.beep, 1)
@@ -57,42 +60,50 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                Scaffold(modifier = Modifier.fillMaxSize()) {
-
-                    Image(
-                        painter = painterResource(id = R.drawable.i),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxWidth(),
-                        contentScale = ContentScale.Crop
-                    )
-
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    contentWindowInsets = WindowInsets.safeDrawing
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding)
                     ) {
-                        Text(text = counter.toString())
-                        Button(
-                            modifier = Modifier
-                                .padding(8.dp)
-                                .fillMaxWidth()
-                                .height(64.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isPlaying) Color(
-                                    0xFF4CAF50
-                                ) else Color(0xFF2196F3)
-                            ),
+                        Image(
+                            painter = painterResource(id = R.drawable.i),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentScale = ContentScale.Crop
+                        )
 
-                            onClick = {
-                                isPlaying = !isPlaying
-                            }) {
-                            Text(
-                                text = if (isPlaying) "Остановить" else "Запустить",
-                                fontSize = 24.sp
-                            )
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(text = counter.toString())
+                            Button(
+                                modifier = Modifier
+                                    .padding(8.dp)
+                                    .fillMaxWidth()
+                                    .height(64.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isPlaying) Color(
+                                        0xFF4CAF50
+                                    ) else Color(0xFF2196F3)
+                                ),
+
+                                onClick = {
+                                    isPlaying = !isPlaying
+                                }) {
+                                Text(
+                                    text = if (isPlaying) "Остановить" else "Запустить",
+                                    fontSize = 24.sp
+                                )
+                            }
                         }
                     }
-
                 }
             }
         }
