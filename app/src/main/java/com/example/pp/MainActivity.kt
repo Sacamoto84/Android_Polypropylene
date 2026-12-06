@@ -1,7 +1,9 @@
 package com.example.pp
 
-import android.media.SoundPool
+import android.app.KeyguardManager
+import android.content.Intent
 import android.os.Bundle
+import android.os.PowerManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -22,10 +24,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,30 +35,30 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.pp.ui.theme.PpTheme
-import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+    private var soundRequested = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val soundPool = SoundPool.Builder().setMaxStreams(10).build()
-        val soundId = soundPool.load(this, R.raw.beep, 1)
-
         setContent {
             PpTheme {
 
-                var isPlaying by remember { mutableStateOf(true) }
-
-                var counter by remember { mutableIntStateOf(0) }
-
-                LaunchedEffect(isPlaying) {
-                    while (isPlaying) {
-                        delay(1000) // Ждет 1 секунду
-                        soundPool.play(soundId, 1f, 1f, 1, 0, 1f)
-                        counter++
+                val isRunning = TimerClock.isRunning
+                var counter by remember { mutableLongStateOf(TimerClock.seconds) }
+                LaunchedEffect(isRunning) {
+                    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        counter = TimerClock.seconds
+                        if (!isRunning) return@repeatOnLifecycle
+                        while (true) {
+                            withFrameNanos { counter = TimerClock.seconds }
+                        }
                     }
                 }
 
@@ -89,16 +91,22 @@ class MainActivity : ComponentActivity() {
                                     .fillMaxWidth()
                                     .height(64.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isPlaying) Color(
+                                    containerColor = if (isRunning) Color(
                                         0xFF4CAF50
                                     ) else Color(0xFF2196F3)
                                 ),
 
                                 onClick = {
-                                    isPlaying = !isPlaying
+                                    if (TimerClock.isRunning) {
+                                        TimerClock.pause()
+                                        stopSound()
+                                    } else {
+                                        TimerClock.resume()
+                                        startSound()
+                                    }
                                 }) {
                                 Text(
-                                    text = if (isPlaying) "Остановить" else "Запустить",
+                                    text = if (isRunning) "Остановить" else "Запустить",
                                     fontSize = 24.sp
                                 )
                             }
@@ -107,5 +115,47 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        startSound()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (isScreenUnlocked()) stopSound()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Turning off or locking the display also stops the Activity.
+        if (!isChangingConfigurations && isScreenUnlocked()) stopSound()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            stopSound()
+            TimerClock.reset()
+        }
+        super.onDestroy()
+    }
+
+    private fun isScreenUnlocked(): Boolean =
+        getSystemService(PowerManager::class.java).isInteractive &&
+            !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    private fun startSound() {
+        if (!TimerClock.isRunning || soundRequested) return
+        TimerClock.waitForSound()
+        ContextCompat.startForegroundService(this, Intent(this, TimerSoundService::class.java))
+        soundRequested = true
+    }
+
+    private fun stopSound() {
+        if (!soundRequested) return
+        TimerClock.continueSilently()
+        stopService(Intent(this, TimerSoundService::class.java))
+        soundRequested = false
     }
 }
