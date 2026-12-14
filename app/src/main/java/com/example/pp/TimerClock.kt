@@ -5,14 +5,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-// The activity and the playback service use this clock on the main thread.
-internal object TimerClock {
+internal fun interface PlaybackPosition {
+    fun presentedFrames(): Long
+}
+
+internal data class TimerSnapshot(val frames: Long, val savedAtNanos: Long, val running: Boolean)
+
+// The activity and playback service access the shared clock on the main thread.
+internal val timerClock = TimerClock()
+
+internal class TimerClock(private val nowNanos: () -> Long = SystemClock::elapsedRealtimeNanos) {
     var isRunning by mutableStateOf(true)
         private set
 
     private var baseFrames = 0L
     private var silentSince: Long? = null
-    private var playback: TimerPlayback? = null
+    private var playback: PlaybackPosition? = null
 
     val seconds: Long get() = elapsedFrames() / TimerPlayback.SAMPLE_RATE
 
@@ -26,7 +34,7 @@ internal object TimerClock {
     }
 
     fun pause() {
-        baseFrames = seconds * TimerPlayback.SAMPLE_RATE
+        baseFrames = elapsedFrames()
         playback = null
         silentSince = null
         isRunning = false
@@ -39,29 +47,43 @@ internal object TimerClock {
         isRunning = true
     }
 
+    fun snapshot(): TimerSnapshot {
+        val now = nowNanos()
+        return TimerSnapshot(elapsedFrames(now), now, isRunning)
+    }
+
+    fun restore(snapshot: TimerSnapshot) {
+        // Rotation can recreate the activity while the original track is still playing.
+        if (playback != null) return
+        baseFrames = snapshot.frames
+        isRunning = snapshot.running
+        silentSince = if (isRunning) snapshot.savedAtNanos else null
+    }
+
     fun waitForSound() {
         if (playback != null) return
         baseFrames = elapsedFrames()
         silentSince = null
     }
 
-    fun attach(audio: TimerPlayback) {
+    fun attach(audio: PlaybackPosition) {
         playback = audio
     }
 
-    fun detach(audio: TimerPlayback) {
+    fun detach(audio: PlaybackPosition) {
         if (playback === audio) continueSilently()
     }
 
     fun continueSilently() {
-        baseFrames = elapsedFrames()
+        val now = nowNanos()
+        baseFrames = elapsedFrames(now)
         playback = null
-        silentSince = if (isRunning) SystemClock.elapsedRealtimeNanos() else null
+        silentSince = if (isRunning) now else null
     }
 
-    private fun elapsedFrames(): Long {
+    private fun elapsedFrames(now: Long = nowNanos()): Long {
         playback?.let { return baseFrames + it.presentedFrames() }
         val start = silentSince ?: return baseFrames
-        return baseFrames + TimerPlayback.framesForNanos(SystemClock.elapsedRealtimeNanos() - start)
+        return baseFrames + TimerPlayback.framesForNanos((now - start).coerceAtLeast(0L))
     }
 }

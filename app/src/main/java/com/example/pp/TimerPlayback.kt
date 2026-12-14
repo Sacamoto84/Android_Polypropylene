@@ -10,7 +10,7 @@ import android.os.Handler
 import android.os.Looper
 
 internal class TimerPlayback private constructor(private val track: AudioTrack) :
-    AudioTrack.OnPlaybackPositionUpdateListener {
+    AudioTrack.OnPlaybackPositionUpdateListener, PlaybackPosition {
     private val timestamp = AudioTimestamp()
     private var lastTimestampPoll: Long? = null
     private var timestampFrames: Long? = null
@@ -33,7 +33,7 @@ internal class TimerPlayback private constructor(private val track: AudioTrack) 
         track.release()
     }
 
-    fun presentedFrames(): Long {
+    override fun presentedFrames(): Long {
         val now = System.nanoTime()
         val head = unwrap(track.playbackHeadPosition.toLong(), headFrames)
         headFrames = maxOf(headFrames, head)
@@ -78,11 +78,17 @@ internal class TimerPlayback private constructor(private val track: AudioTrack) 
             nanos / NANOS_PER_SECOND * SAMPLE_RATE +
                 nanos % NANOS_PER_SECOND * SAMPLE_RATE / NANOS_PER_SECOND
 
-        fun create(context: Context, leadInFrames: Int): TimerPlayback {
-            val beep = context.resources.openRawResource(R.raw.beep).use { it.readBytes() }
+        fun loopBuffer(beep: ByteArray, leadInFrames: Int): ByteArray {
+            require(leadInFrames in 1..SAMPLE_RATE)
             require(beep.size <= SAMPLE_RATE * BYTES_PER_FRAME && beep.size % BYTES_PER_FRAME == 0)
             val buffer = ByteArray((leadInFrames + SAMPLE_RATE) * BYTES_PER_FRAME)
             beep.copyInto(buffer, leadInFrames * BYTES_PER_FRAME)
+            return buffer
+        }
+
+        fun create(context: Context, leadInFrames: Int): TimerPlayback {
+            val beep = context.resources.openRawResource(R.raw.beep).use { it.readBytes() }
+            val buffer = loopBuffer(beep, leadInFrames)
 
             val track = AudioTrack.Builder()
                 .setAudioAttributes(

@@ -58,22 +58,22 @@ class TimerSoundService : Service() {
             }
         )
 
-        if (!TimerClock.needsPlayback) {
+        if (!timerClock.needsPlayback) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
 
         try {
-            val audio = TimerPlayback.create(this, TimerClock.framesUntilNextSecond)
+            val audio = TimerPlayback.create(this, timerClock.framesUntilNextSecond)
             playback = audio
             wakeLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pp:timer-audio")
                 .apply { acquire() }
             audio.start()
-            TimerClock.attach(audio)
+            timerClock.attach(audio)
         } catch (failure: RuntimeException) {
             Log.e("TimerSoundService", "Could not start timer audio", failure)
-            TimerClock.continueSilently()
+            timerClock.continueSilently()
             stopSelf(startId)
         }
         return START_NOT_STICKY
@@ -81,7 +81,7 @@ class TimerSoundService : Service() {
 
     override fun onDestroy() {
         playback?.let {
-            TimerClock.detach(it)
+            timerClock.detach(it)
             it.release()
         }
         wakeLock?.release()

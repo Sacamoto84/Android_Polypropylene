@@ -1,5 +1,16 @@
 <resources>
     <string name="app_name">pp</string>
+    <string name="table_title">Сварка полипропилена</string>
+    <string name="diameter">Диаметр\nмм</string>
+    <string name="depth">Глубина\nмм</string>
+    <string name="heating">Нагрев\nс</string>
+    <string name="welding">Сварка\nс</string>
+    <string name="cooling">Остывание\nмин</string>
+    <string name="timer_running">Идёт отсчёт</string>
+    <string name="timer_paused">Пауза</string>
+    <string name="seconds">%1$d с</string>
+    <string name="pause">Остановить</string>
+    <string name="resume">Продолжить</string>
     <string name="timer_sound_channel">Звук таймера</string>
     <string name="timer_sound_running">Таймер подаёт сигнал каждую секунду</string>
 </resources>
