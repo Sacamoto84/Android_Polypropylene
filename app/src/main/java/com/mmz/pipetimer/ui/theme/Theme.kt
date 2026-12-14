@@ -1,4 +1,4 @@
-package com.example.pp.ui.theme
+package com.mmz.pipetimer.ui.theme
 
 import android.app.Activity
 import android.os.Build

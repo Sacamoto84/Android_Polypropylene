@@ -1,14 +1,17 @@
-package com.example.pp
+package com.mmz.pipetimer
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
 
 class TimerClockTest {
     private var now = 0L
-    private val clock = TimerClock { now }
+    private val clock = TimerClock { now }.apply { start() }
     private var frames = 0L
     private val audio = PlaybackPosition { frames }
 
@@ -25,28 +28,30 @@ class TimerClockTest {
     }
 
     @Test
-    fun pausePreservesFractionUntilNextBeep() {
+    fun stopKeepsElapsedTimeAndStartBeginsAtZero() {
         clock.attach(audio)
         frames = 84_000
-        clock.pause()
+        clock.stop()
         now += 10_000_000_000L
-        frames = 0
         assertFalse(clock.needsPlayback)
+        assertTrue(clock.isStopped)
         assertEquals(1L, clock.seconds)
-        clock.resume()
-        clock.waitForSound()
-        assertTrue(clock.needsPlayback)
-        assertEquals(12_000, clock.framesUntilNextSecond)
-        clock.attach(audio)
-        frames = 12_000
-        assertEquals(2L, clock.seconds)
+        val restored = TimerClock { now }
+        restored.restore(clock.snapshot())
+        assertTrue(restored.isStopped)
+        assertEquals(84_000L, restored.snapshot().frames)
+        restored.start()
+        restored.waitForSound()
+        assertTrue(restored.needsPlayback)
+        assertFalse(restored.isStopped)
+        assertEquals(48_000, restored.framesUntilNextSecond)
+        assertEquals(0L, restored.seconds)
     }
 
     @Test
     fun resumedAudioHasOnlyTheRemainingSilenceThenOneSecondOfLoopData() {
         clock.attach { 36_000 }
-        clock.pause()
-        clock.resume()
+        clock.continueSilently()
         val beep = byteArrayOf(1, 2, 3, 4)
         val buffer = TimerPlayback.loopBuffer(beep, clock.framesUntilNextSecond)
         // 12,000 silent frames + 48,000 loop frames, mono PCM16.
@@ -88,17 +93,67 @@ class TimerClockTest {
     }
 
     @Test
-    fun pausedSnapshotDoesNotCountBackgroundTime() {
+    fun completedSnapshotKeepsTheTargetAndCanStartAgain() {
+        clock.start(2)
         clock.attach(audio)
-        frames = 72_000
-        clock.pause()
+        frames = 95_999
+        assertFalse(clock.completeIfDue())
+        frames++
+        assertTrue(clock.completeIfDue())
         val saved = clock.snapshot()
         now += 30_000_000_000L
         val restored = TimerClock { now }
         restored.restore(saved)
         assertFalse(restored.isRunning)
-        assertEquals(1L, restored.seconds)
-        assertEquals(24_000, restored.framesUntilNextSecond)
+        assertTrue(restored.isCompleted)
+        assertEquals(2L, restored.seconds)
+        restored.start(2)
+        assertTrue(restored.isRunning)
+        assertFalse(restored.isCompleted)
+        assertEquals(0L, restored.seconds)
+    }
+
+    @Test
+    fun restoredFiniteTimerCompletesAtItsOriginalTarget() {
+        clock.start(2)
+        now += 500_000_000
+        val saved = clock.snapshot()
+        now += 3_000_000_000
+        val restored = TimerClock { now }
+        restored.restore(saved)
+        assertTrue(restored.completeIfDue())
+        assertEquals(2L, restored.seconds)
+    }
+
+    @Test
+    fun finiteAudioPutsEndCueAfterTheLastRegularBeep() {
+        val beep = byteArrayOf(1, 2)
+        val cue = TimerPlayback.endCueBuffer()
+        val leadInFrames = 12_000
+        val oneSecond = TimerPlayback.SAMPLE_RATE
+        val timed = TimerPlayback.timedBuffer(beep, cue, leadInFrames, leadInFrames + 3L * oneSecond)
+        assertEquals(2, timed.repeats)
+        assertArrayEquals(TimerPlayback.loopBuffer(beep, leadInFrames) + cue, timed.buffer)
+
+        val direct = TimerPlayback.timedBuffer(beep, cue, leadInFrames, leadInFrames.toLong())
+        assertEquals(0, direct.repeats)
+        assertArrayEquals(ByteArray(leadInFrames * 2) + cue, direct.buffer)
+    }
+
+    @Test
+    fun endCueHasTwoShortLoudTonesSeparatedBySilence() {
+        val data = TimerPlayback.endCueBuffer()
+        val samples = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val framesPerMillis = TimerPlayback.SAMPLE_RATE / 1000
+        assertEquals(260 * framesPerMillis, samples.limit())
+        fun peak(startMillis: Int, endMillis: Int): Int {
+            return (startMillis * framesPerMillis until endMillis * framesPerMillis)
+                .maxOf { abs(samples.get(it).toInt()) }
+        }
+        assertTrue(peak(0, 90) >= 27_000)
+        assertEquals(0, peak(90, 115))
+        assertTrue(peak(115, 230) >= 27_000)
+        assertEquals(0, peak(230, 260))
     }
 
     @Test

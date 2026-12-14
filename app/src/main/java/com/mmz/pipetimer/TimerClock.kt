@@ -1,4 +1,4 @@
-package com.example.pp
+package com.mmz.pipetimer
 
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
@@ -9,47 +9,85 @@ internal fun interface PlaybackPosition {
     fun presentedFrames(): Long
 }
 
-internal data class TimerSnapshot(val frames: Long, val savedAtNanos: Long, val running: Boolean)
+internal data class TimerSnapshot(
+    val frames: Long,
+    val savedAtNanos: Long,
+    val running: Boolean,
+    val durationSeconds: Int? = null,
+    val completed: Boolean = false,
+    val stopped: Boolean = false
+)
 
 // The activity and playback service access the shared clock on the main thread.
 internal val timerClock = TimerClock()
 
 internal class TimerClock(private val nowNanos: () -> Long = SystemClock::elapsedRealtimeNanos) {
-    var isRunning by mutableStateOf(true)
+    var isRunning by mutableStateOf(false)
+        private set
+    var isCompleted by mutableStateOf(false)
+        private set
+    var isStopped by mutableStateOf(false)
+        private set
+    var durationSeconds: Int? = null
         private set
 
     private var baseFrames = 0L
     private var silentSince: Long? = null
     private var playback: PlaybackPosition? = null
 
-    val seconds: Long get() = elapsedFrames() / TimerPlayback.SAMPLE_RATE
+    val seconds: Long
+        get() = (elapsedFrames() / TimerPlayback.SAMPLE_RATE)
+            .coerceAtMost(durationSeconds?.toLong() ?: Long.MAX_VALUE)
+
+    val remainingFrames: Long?
+        get() = durationSeconds?.let {
+            (it.toLong() * TimerPlayback.SAMPLE_RATE - elapsedFrames()).coerceAtLeast(0)
+        }
 
     val needsPlayback: Boolean get() = isRunning && silentSince == null
 
     val framesUntilNextSecond: Int
         get() = TimerPlayback.SAMPLE_RATE - (elapsedFrames() % TimerPlayback.SAMPLE_RATE).toInt()
 
-    fun resume() {
+    fun start(durationSeconds: Int? = null) {
+        reset()
+        this.durationSeconds = durationSeconds
         isRunning = true
+        continueSilently()
     }
 
-    fun pause() {
+    fun completeIfDue(): Boolean {
+        val duration = durationSeconds ?: return false
+        if (!isRunning || remainingFrames != 0L) return false
+        baseFrames = duration.toLong() * TimerPlayback.SAMPLE_RATE
+        playback = null
+        silentSince = null
+        isRunning = false
+        isCompleted = true
+        return true
+    }
+
+    fun stop() {
         baseFrames = elapsedFrames()
         playback = null
         silentSince = null
         isRunning = false
+        isStopped = true
     }
 
     fun reset() {
         baseFrames = 0
         playback = null
         silentSince = null
-        isRunning = true
+        durationSeconds = null
+        isRunning = false
+        isCompleted = false
+        isStopped = false
     }
 
     fun snapshot(): TimerSnapshot {
         val now = nowNanos()
-        return TimerSnapshot(elapsedFrames(now), now, isRunning)
+        return TimerSnapshot(elapsedFrames(now), now, isRunning, durationSeconds, isCompleted, isStopped)
     }
 
     fun restore(snapshot: TimerSnapshot) {
@@ -57,6 +95,9 @@ internal class TimerClock(private val nowNanos: () -> Long = SystemClock::elapse
         if (playback != null) return
         baseFrames = snapshot.frames
         isRunning = snapshot.running
+        durationSeconds = snapshot.durationSeconds
+        isCompleted = snapshot.completed
+        isStopped = snapshot.stopped
         silentSince = if (isRunning) snapshot.savedAtNanos else null
     }
 

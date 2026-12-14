@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.pp"
+    namespace = "com.mmz.pipetimer"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
@@ -12,7 +12,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.pp"
+        applicationId = "com.mmz.pipetimer"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
@@ -57,8 +57,11 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
+    implementation(variantOf(libs.vosk.android) { artifactType("aar") })
+    implementation(variantOf(libs.jna) { artifactType("aar") })
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
