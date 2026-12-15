@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val settings by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
+    private var windowTaskId = -1
     private var darkThemeOverride by mutableStateOf<Boolean?>(null)
     private val requestMicrophone = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -47,7 +48,8 @@ class MainActivity : ComponentActivity() {
             darkThemeOverride = settings.getBoolean("darkTheme", false)
         }
         openWindows++
-        TimerSoundService.beginSession(this, savedInstanceState?.getString("timerSession"))
+        windowTaskId = taskId
+        TimerSoundService.beginSession(this, savedInstanceState?.getString("timerSession"), windowTaskId)
 
         setContent {
             val darkTheme = darkThemeOverride ?: isSystemInDarkTheme()
@@ -93,7 +95,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         openWindows--
-        if (isFinishing && openWindows == 0) {
+        if (isFinishing && openWindows == 0 && timerTaskIds().none { it != windowTaskId }) {
             TimerSoundService.endSession(this)
         }
         super.onDestroy()

@@ -2,7 +2,6 @@ package com.mmz.pipetimer
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -46,7 +45,7 @@ class TimerSoundService : Service() {
         active = this
         startPending = false
         if (intent?.action == ACTION_STOP_VOICE) {
-            saveVoicePreference(this, false)
+            voiceRequested = false
             voiceEnabled = false
             voiceStatus = null
         }
@@ -58,7 +57,7 @@ class TimerSoundService : Service() {
 
     private fun refresh(initialType: Int = 0) {
         if (voiceEnabled && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            markVoiceDisabled(this, R.string.voice_permission_denied)
+            markVoiceDisabled(R.string.voice_permission_denied)
         }
 
         val play = mediaRequested || cueJob?.isActive == true
@@ -297,7 +296,7 @@ class TimerSoundService : Service() {
 
     private fun voiceFailed(error: Throwable) {
         Log.w(TAG, "Voice recognition stopped", error)
-        markVoiceDisabled(this, R.string.voice_error)
+        markVoiceDisabled(R.string.voice_error)
         refresh()
     }
 
@@ -313,7 +312,7 @@ class TimerSoundService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // stopWithTask would also stop playback when only one of several tasks is removed.
-        if (getSystemService(ActivityManager::class.java).appTasks.isEmpty()) {
+        if (timerTaskIds().isEmpty()) {
             endSession(this)
         }
         super.onTaskRemoved(rootIntent)
@@ -356,21 +355,28 @@ class TimerSoundService : Service() {
             get() = timerClock.isRunning || cuePending
         var preset by mutableStateOf(TimerPreset())
             private set
+        // A permission revocation and re-grant can both happen while the process is dead.
+        // Only an explicit switch action in this process authorizes recording.
+        private var voiceRequested = false
         var voiceEnabled by mutableStateOf(false)
             private set
         var voiceStatus by mutableStateOf<Int?>(null)
             private set
 
-        fun beginSession(context: Context, id: String?) {
-            if (session != null) return
-            val settings = context.getSharedPreferences("settings", MODE_PRIVATE)
-            preset = TimerPreset(
-                settings.getInt("durationSeconds", 0).takeIf { it > 0 },
-                settings.getInt("diameterMm", 0).takeIf { it > 0 }
-            )
-            val current = if (id == null) TimerSession(context) else TimerSession(context, id)
-            session = current
-            current.load()?.let(timerClock::restore)
+        fun beginSession(context: Context, id: String?, taskId: Int) {
+            val otherTasks = context.timerTaskIds() - taskId
+            if (session == null) {
+                val settings = context.getSharedPreferences("settings", MODE_PRIVATE)
+                if (settings.contains("voiceEnabled")) settings.edit { remove("voiceEnabled") }
+                preset = TimerPreset(
+                    settings.getInt("durationSeconds", 0).takeIf { it > 0 },
+                    settings.getInt("diameterMm", 0).takeIf { it > 0 }
+                )
+                val current = TimerSession.open(context, id, otherTasks)
+                session = current
+                current.load()?.let(timerClock::restore)
+            }
+            session?.save(timerClock.snapshot(), otherTasks + taskId)
         }
 
         fun selectPreset(context: Context, selection: TimerPreset) {
@@ -440,23 +446,18 @@ class TimerSoundService : Service() {
             }
         }
 
-        private fun saveVoicePreference(context: Context, enabled: Boolean) {
-            context.getSharedPreferences("settings", MODE_PRIVATE).edit { putBoolean("voiceEnabled", enabled) }
-        }
-
         fun enableVoice(context: Context, enabled: Boolean) {
-            saveVoicePreference(context, enabled)
+            voiceRequested = enabled
             applyVoice(context, enabled)
         }
 
         fun restoreVoice(context: Context) {
-            val requested = context.getSharedPreferences("settings", MODE_PRIVATE).getBoolean("voiceEnabled", false)
             if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                if (requested || voiceEnabled) microphoneDenied(context)
+                if (voiceRequested || voiceEnabled) microphoneDenied(context)
                 return
             }
             if (voiceStatus == R.string.voice_permission_denied) voiceStatus = null
-            if (requested && !voiceEnabled) applyVoice(context, true)
+            if (voiceRequested && !voiceEnabled) applyVoice(context, true)
         }
 
         private fun applyVoice(context: Context, enabled: Boolean) {
@@ -465,14 +466,14 @@ class TimerSoundService : Service() {
             update(context)
         }
 
-        private fun markVoiceDisabled(context: Context, status: Int) {
-            saveVoicePreference(context, false)
+        private fun markVoiceDisabled(status: Int) {
+            voiceRequested = false
             voiceEnabled = false
             voiceStatus = status
         }
 
         fun microphoneDenied(context: Context) {
-            markVoiceDisabled(context, R.string.voice_permission_denied)
+            markVoiceDisabled(R.string.voice_permission_denied)
             update(context)
         }
 
@@ -510,7 +511,7 @@ class TimerSoundService : Service() {
                 soundUnavailable = timerClock.isRunning
                 cuePending = false
                 if (voiceEnabled) {
-                    markVoiceDisabled(context, R.string.voice_error)
+                    markVoiceDisabled(R.string.voice_error)
                 }
                 timerClock.continueSilently()
             }

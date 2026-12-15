@@ -2,6 +2,7 @@ package com.mmz.pipetimer
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.media.AudioManager
@@ -44,6 +45,16 @@ class VoiceControlTest {
         toggle.assertIsOff()
         compose.activityRule.scenario.recreate()
         toggle.assertIsOff()
+        compose.runOnIdle { assertFalse(TimerSoundService.voiceEnabled) }
+    }
+
+    @Test
+    fun previousProcessPreferenceCannotStartRecordingAfterPermissionReturns() {
+        val context = compose.activity.applicationContext
+        val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        settings.edit().putBoolean("voiceEnabled", true).apply()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithContentDescription("Голосовое управление").assertIsOff()
         compose.runOnIdle { assertFalse(TimerSoundService.voiceEnabled) }
     }
 

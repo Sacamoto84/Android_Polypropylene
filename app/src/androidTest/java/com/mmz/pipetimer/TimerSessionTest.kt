@@ -7,6 +7,27 @@ import org.junit.Test
 
 class TimerSessionTest {
     @Test
+    fun newWindowRestoresOnlyWhenAnotherOwnerSurvivesProcessDeath() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val original = TimerSession(context)
+        val clock = TimerClock().apply { start(50) }
+        try {
+            val saved = clock.snapshot()
+            original.save(saved, setOf(11, 12))
+            val newWindow = TimerSession.open(context, null, setOf(12))
+            assertEquals(original.id, newWindow.id)
+            assertEquals(saved, newWindow.load())
+            newWindow.save(saved, setOf(12, 13))
+            assertEquals(saved, TimerSession.open(context, null, setOf(13)).load())
+            assertEquals(saved, TimerSession.open(context, original.id, emptySet()).load())
+            assertNull(TimerSession.open(context, null, setOf(11)).load())
+            assertNull(TimerSession.open(context, null, emptySet()).load())
+        } finally {
+            original.clear()
+        }
+    }
+
+    @Test
     fun backgroundCommandsSupersedeTheSavedActivityAndStayInTheirTask() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val session = TimerSession(context)

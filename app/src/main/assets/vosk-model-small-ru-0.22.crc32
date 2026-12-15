@@ -1,0 +1,14 @@
+899785368 graph/phones/word_boundary.int
+1591137225 graph/Gr.fst
+2377848289 graph/HCLr.fst
+844789905 graph/disambig_tid.int
+2524153456 am/final.mdl
+228790836 README
+2770150168 conf/model.conf
+1916876688 conf/mfcc.conf
+1238559621 ivector/final.dubm
+2584968225 ivector/global_cmvn.stats
+2966957067 ivector/final.ie
+278141262 ivector/final.mat
+3247790723 ivector/splice.conf
+1565353536 ivector/online_cmvn.conf

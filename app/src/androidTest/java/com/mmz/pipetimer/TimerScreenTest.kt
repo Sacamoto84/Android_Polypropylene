@@ -92,6 +92,22 @@ class TimerScreenTest {
     }
 
     @Test
+    fun oversizedOrInvalidPasteDoesNotReplaceManualDraftOrBreakSaving() {
+        compose.onNodeWithTag("timerPreset").performClick()
+        compose.onNodeWithText("Задать время вручную").performClick()
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextInput("123")
+        field.performTextInput("x")
+        field.performTextInput("1".repeat(300_000))
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("123").assertIsDisplayed()
+        compose.onNodeWithText("Применить").performClick()
+        compose.onNodeWithText("Вручную · 123 с").assertIsDisplayed()
+    }
+
+    @Test
     fun manualDraftSurvivesRecreationAndClosesWhenAnotherWindowChangesThePreset() {
         compose.onNodeWithTag("timerPreset").performClick()
         compose.onNodeWithText("Задать время вручную").performClick()

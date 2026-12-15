@@ -9,6 +9,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import androidx.annotation.RequiresPermission
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -17,6 +18,8 @@ import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.File
+import java.io.IOException
+import java.util.zip.CRC32
 import java.util.zip.ZipInputStream
 
 internal enum class TimerVoiceCommand(val running: Boolean) {
@@ -46,9 +49,8 @@ internal object VoiceCommands {
     ) = withContext(Dispatchers.IO) {
         // A recreated activity waits until the previous session releases the microphone.
         session.withLock {
-            val directory = unpackModel(context)
-            ensureActive()
-            Model(directory.path).use { model ->
+            openModel(context).use { model ->
+                ensureActive()
                 Recognizer(model, SAMPLE_RATE.toFloat(), GRAMMAR).use { recognizer ->
                     val buffer = ShortArray(SAMPLE_RATE / 10)
                     val minBuffer = AudioRecord.getMinBufferSize(
@@ -98,14 +100,51 @@ internal object VoiceCommands {
         }
     }
 
-    private fun unpackModel(context: Context): File {
+    internal suspend fun openModel(context: Context): Model {
         val directory = File(context.noBackupFilesDir, MODEL_NAME)
-        if (directory.isDirectory) return directory
+        if (directory.isDirectory) {
+            try {
+                if (modelIsIntact(context, directory)) {
+                    currentCoroutineContext().ensureActive()
+                    return Model(directory.path)
+                }
+            } catch (_: IOException) {
+                // Retry a failed cache read or native model load once from the bundled archive.
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        unpackModel(context, directory)
+        currentCoroutineContext().ensureActive()
+        return Model(directory.path)
+    }
 
+    // Check every cached file before passing it to the native recognizer.
+    private suspend fun modelIsIntact(context: Context, directory: File): Boolean {
+        val buffer = ByteArray(64 * 1024)
+        val checksums = context.assets.open("$MODEL_NAME.crc32").bufferedReader().use { it.readLines() }
+        return checksums.isNotEmpty() && checksums.all { line ->
+            val file = File(directory, line.substringAfter(' '))
+            if (!file.isFile) return@all false
+            val crc = CRC32()
+            file.inputStream().use { input ->
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    crc.update(buffer, 0, count)
+                }
+            }
+            crc.value == line.substringBefore(' ').toLong()
+        }
+    }
+
+    private suspend fun unpackModel(context: Context, directory: File) {
         val temporary = File(context.noBackupFilesDir, "$MODEL_NAME.unpacking")
+        check(temporary.deleteRecursively()) { "Could not clear unfinished model extraction" }
         try {
             ZipInputStream(context.assets.open("$MODEL_NAME.zip").buffered()).use { archive ->
                 while (true) {
+                    currentCoroutineContext().ensureActive()
                     val entry = archive.nextEntry ?: break
                     if (entry.isDirectory) continue
                     check(entry.name.startsWith("$MODEL_NAME/"))
@@ -115,10 +154,11 @@ internal object VoiceCommands {
                     file.outputStream().use { archive.copyTo(it) }
                 }
             }
+            currentCoroutineContext().ensureActive()
+            check(directory.deleteRecursively()) { "Could not replace the damaged voice model" }
             check(temporary.renameTo(directory)) { "Could not finish unpacking the voice model" }
         } finally {
             temporary.deleteRecursively()
         }
-        return directory
     }
 }

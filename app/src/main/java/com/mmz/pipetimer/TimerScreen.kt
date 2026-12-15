@@ -293,7 +293,10 @@ private fun ManualTimerDialog(preset: TimerPreset, onDismiss: () -> Unit, onSele
         text = {
             OutlinedTextField(
                 value = input,
-                onValueChange = { input = it },
+                onValueChange = { value ->
+                    // Reject the entire edit to avoid applying a truncated duration.
+                    if (value.length <= 10 && value.all(Char::isDigit)) input = value
+                },
                 label = { Text(stringResource(R.string.timer_duration_seconds)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
