@@ -57,6 +57,8 @@ class VoiceControlTest {
             }
             compose.waitUntil(10_000) { compose.runOnIdle { timerClock.seconds >= 1 } }
             val stopped = compose.runOnIdle {
+                TimerSoundService.setTimerRunning(context, TimerVoiceCommand.START.running)
+                assertTrue(timerClock.seconds >= 1)
                 TimerSoundService.setTimerRunning(context, TimerVoiceCommand.STOP.running)
                 assertFalse(timerClock.isRunning)
                 assertTrue(timerClock.seconds >= 1)

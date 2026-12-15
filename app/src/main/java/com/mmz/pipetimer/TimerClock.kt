@@ -121,6 +121,9 @@ internal class TimerClock(private val nowNanos: () -> Long = SystemClock::elapse
         val now = nowNanos()
         val expected = TimerPlayback.framesForNanos(now - playbackSince)
         val actual = audio.presentedFrames()
+        // A delayed main thread can wake up after the entire end cue has played.
+        val target = durationSeconds?.toLong()?.times(TimerPlayback.SAMPLE_RATE)
+        if (target != null && baseFrames + actual >= target) return false
         if (expected - actual < TimerPlayback.SAMPLE_RATE / 2) return false
         baseFrames += expected
         silentSince = now
@@ -130,6 +133,10 @@ internal class TimerClock(private val nowNanos: () -> Long = SystemClock::elapse
 
     fun detach(audio: PlaybackPosition) {
         if (playback === audio) continueSilently()
+    }
+
+    fun playbackStartFailed() {
+        if (isRunning && playback == null && silentSince == null) silentSince = playbackSince
     }
 
     fun continueSilently() {

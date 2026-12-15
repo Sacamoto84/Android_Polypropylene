@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -139,15 +140,14 @@ class MainActivity : ComponentActivity() {
         if (timerClock.isRunning) return
         preset = selection
         TimerSoundService.selectedDurationSeconds = selection.seconds
-        settings.edit()
-            .putInt("durationSeconds", selection.seconds ?: 0)
-            .putInt("diameterMm", selection.diameterMm ?: 0)
-            .apply()
+        settings.edit {
+            putInt("durationSeconds", selection.seconds ?: 0)
+            putInt("diameterMm", selection.diameterMm ?: 0)
+        }
     }
 
     private fun onThemeSelected(darkTheme: Boolean) {
         darkThemeOverride = darkTheme
-        settings.edit().putBoolean("darkTheme", darkTheme).apply()
+        settings.edit { putBoolean("darkTheme", darkTheme) }
     }
-
 }

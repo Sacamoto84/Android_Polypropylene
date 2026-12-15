@@ -203,6 +203,30 @@ class TimerClockTest {
     }
 
     @Test
+    fun delayedDeadlineCheckDoesNotReplayAnAlreadyDeliveredEndCue() {
+        clock.start(2)
+        clock.attach { 2L * TimerPlayback.SAMPLE_RATE + 12_480 }
+        now = 5_000_000_000L
+        assertFalse(clock.recoverStalledPlayback())
+        assertTrue(clock.completeIfDue())
+        assertFalse(clock.completeIfDue())
+    }
+
+    @Test
+    fun failedAudioSetupCountsTimeSpentOpeningTheTrack() {
+        clock.start(2)
+        now = 300_000_000L
+        clock.waitForSound()
+        now = 1_100_000_000L
+        clock.playbackStartFailed()
+        assertEquals(1L, clock.seconds)
+        clock.waitForSound()
+        now = 2_000_000_000L
+        clock.playbackStartFailed()
+        assertTrue(clock.completeIfDue())
+    }
+
+    @Test
     fun longSilentIntervalDoesNotOverflow() {
         clock.continueSilently()
         now += 7L * 24 * 3600 * 1_000_000_000

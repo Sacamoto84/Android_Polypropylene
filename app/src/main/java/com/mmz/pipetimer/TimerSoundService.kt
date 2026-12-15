@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -191,7 +192,7 @@ class TimerSoundService : Service() {
         } catch (error: RuntimeException) {
             Log.e(TAG, "Could not start timer audio", error)
             stopPlayback()
-            timerClock.continueSilently()
+            timerClock.playbackStartFailed()
             soundUnavailable = true
             updateNotification()
         }
@@ -203,10 +204,10 @@ class TimerSoundService : Service() {
             soundUnavailable = true
             updateNotification()
         }
-        if (soundUnavailable && retryPlayback && timerClock.remainingFrames != 0L) {
+        if (soundUnavailable && retryPlayback) {
             retryPlayback = false
             timerClock.waitForSound()
-            startPlayback(playStartCue = false)
+            if (timerClock.remainingFrames != 0L) startPlayback(playStartCue = false)
         }
     }
 
@@ -368,7 +369,8 @@ class TimerSoundService : Service() {
         }
 
         fun setTimerRunning(context: Context, running: Boolean) {
-            if (!running && !timerClock.isRunning) return
+            // Repeated voice commands must not restart a timer already in progress.
+            if (running == timerClock.isRunning) return
             if (!running) timerClock.stop()
             active?.stopPlayback()
             if (running) {
@@ -406,7 +408,7 @@ class TimerSoundService : Service() {
 
         private fun saveVoicePreference(context: Context, enabled: Boolean) {
             voiceRequested = enabled
-            context.getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("voiceEnabled", enabled).apply()
+            context.getSharedPreferences("settings", MODE_PRIVATE).edit { putBoolean("voiceEnabled", enabled) }
         }
 
         fun enableVoice(context: Context, enabled: Boolean) {
