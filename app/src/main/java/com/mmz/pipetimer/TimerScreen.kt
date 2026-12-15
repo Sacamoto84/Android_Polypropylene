@@ -37,7 +37,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -80,6 +80,21 @@ internal fun TimerScreen(
     onThemeToggle: () -> Unit,
     onToggle: () -> Unit
 ) {
+    // Keep a single editor across both layouts. A new preset invalidates an old draft.
+    var menuOpen by rememberSaveable(preset, running) { mutableStateOf(false) }
+    var manualOpen by rememberSaveable(preset, running) { mutableStateOf(false) }
+    val settingsControls: @Composable () -> Unit = {
+        TimerPresetControl(
+            preset, running, menuOpen,
+            onMenuChange = { menuOpen = it },
+            onManual = { manualOpen = true },
+            onSelect = onPresetSelected
+        )
+        VoiceControl(voiceEnabled, voiceStatus, onVoiceToggle)
+    }
+    if (manualOpen && !running) {
+        ManualTimerDialog(preset, onDismiss = { manualOpen = false }, onSelect = onPresetSelected)
+    }
     Surface(Modifier.fillMaxSize()) {
         BoxWithConstraints(
             modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp),
@@ -119,10 +134,9 @@ internal fun TimerScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             WeldingTable(Modifier.weight(3f), compact = availableHeight < 460.dp)
-                            TimerControls(seconds, running, completed, stopped, Modifier.weight(2f), onToggle) {
-                                TimerPresetControl(preset, running, onPresetSelected)
-                                VoiceControl(voiceEnabled, voiceStatus, onVoiceToggle)
-                            }
+                            TimerControls(
+                                seconds, running, completed, stopped, Modifier.weight(2f), onToggle, settingsControls
+                            )
                         }
                     } else {
                         Column(
@@ -132,11 +146,8 @@ internal fun TimerScreen(
                             WeldingTable(Modifier.weight(1f, fill = false), compact = availableHeight < 660.dp)
                             TimerControls(
                                 seconds, running, completed, stopped,
-                                Modifier.heightIn(max = availableHeight * 0.58f), onToggle
-                            ) {
-                                TimerPresetControl(preset, running, onPresetSelected)
-                                VoiceControl(voiceEnabled, voiceStatus, onVoiceToggle)
-                            }
+                                Modifier.heightIn(max = availableHeight * 0.58f), onToggle, settingsControls
+                            )
                         }
                     }
                 }
@@ -196,21 +207,19 @@ private fun TimerControls(
 }
 
 @Composable
-private fun TimerPresetControl(preset: TimerPreset, running: Boolean, onSelect: (TimerPreset) -> Unit) {
-    var menuOpen by rememberSaveable { mutableStateOf(false) }
-    var manualOpen by rememberSaveable { mutableStateOf(false) }
-    var input by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(running) {
-        if (running) {
-            menuOpen = false
-            manualOpen = false
-        }
-    }
+private fun TimerPresetControl(
+    preset: TimerPreset,
+    running: Boolean,
+    menuOpen: Boolean,
+    onMenuChange: (Boolean) -> Unit,
+    onManual: () -> Unit,
+    onSelect: (TimerPreset) -> Unit
+) {
     Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         FilledTonalButton(
-            onClick = { menuOpen = true },
+            onClick = { onMenuChange(true) },
             enabled = !running,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            modifier = Modifier.testTag("timerPreset").fillMaxWidth().heightIn(min = 48.dp),
             shape = RoundedCornerShape(16.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
         ) {
@@ -239,12 +248,12 @@ private fun TimerPresetControl(preset: TimerPreset, running: Boolean, onSelect: 
                 modifier = Modifier.rotate(if (menuOpen && !running) 180f else 0f)
             )
         }
-        DropdownMenu(expanded = menuOpen && !running, onDismissRequest = { menuOpen = false }) {
+        DropdownMenu(expanded = menuOpen && !running, onDismissRequest = { onMenuChange(false) }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.timer_infinite)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_timer_unlimited), contentDescription = null) },
                 onClick = {
-                    menuOpen = false
+                    onMenuChange(false)
                     onSelect(TimerPreset())
                 }
             )
@@ -252,9 +261,8 @@ private fun TimerPresetControl(preset: TimerPreset, running: Boolean, onSelect: 
                 text = { Text(stringResource(R.string.timer_manual)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_timer_manual), contentDescription = null) },
                 onClick = {
-                    menuOpen = false
-                    input = preset.seconds?.toString().orEmpty()
-                    manualOpen = true
+                    onMenuChange(false)
+                    onManual()
                 }
             )
             weldingRows.forEach { row ->
@@ -262,39 +270,41 @@ private fun TimerPresetControl(preset: TimerPreset, running: Boolean, onSelect: 
                     text = { Text(stringResource(R.string.timer_diameter_option, row.diameterMm, row.heatSeconds)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_pipe_diameter), contentDescription = null) },
                     onClick = {
-                        menuOpen = false
+                        onMenuChange(false)
                         onSelect(TimerPreset(row.heatSeconds, row.diameterMm))
                     }
                 )
             }
         }
     }
+}
 
-    if (manualOpen) {
-        val duration = input.toIntOrNull()?.takeIf { it > 0 }
-        AlertDialog(
-            onDismissRequest = { manualOpen = false },
-            title = { Text(stringResource(R.string.timer_manual)) },
-            text = {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    label = { Text(stringResource(R.string.timer_duration_seconds)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
-            },
-            confirmButton = {
-                TextButton(enabled = duration != null && !running, onClick = {
-                    duration?.let { onSelect(TimerPreset(it)) }
-                    manualOpen = false
-                }) { Text(stringResource(R.string.timer_apply)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { manualOpen = false }) { Text(stringResource(android.R.string.cancel)) }
-            }
-        )
-    }
+@Composable
+private fun ManualTimerDialog(preset: TimerPreset, onDismiss: () -> Unit, onSelect: (TimerPreset) -> Unit) {
+    var input by rememberSaveable(preset) { mutableStateOf(preset.seconds?.toString().orEmpty()) }
+    val duration = input.toIntOrNull()?.takeIf { it > 0 }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.timer_manual)) },
+        text = {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                label = { Text(stringResource(R.string.timer_duration_seconds)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = duration != null, onClick = {
+                duration?.let { onSelect(TimerPreset(it)) }
+                onDismiss()
+            }) { Text(stringResource(R.string.timer_apply)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        }
+    )
 }
 
 @Composable

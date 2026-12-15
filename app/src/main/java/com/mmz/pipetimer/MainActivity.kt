@@ -27,7 +27,6 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val settings by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
-    private var preset by mutableStateOf(TimerPreset())
     private var darkThemeOverride by mutableStateOf<Boolean?>(null)
     private val requestMicrophone = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -37,7 +36,7 @@ class MainActivity : ComponentActivity() {
                 withResumed { TimerSoundService.enableVoice(this@MainActivity, true) }
             }
         } else {
-            TimerSoundService.microphoneDenied()
+            TimerSoundService.microphoneDenied(this)
         }
     }
 
@@ -47,11 +46,7 @@ class MainActivity : ComponentActivity() {
         if (settings.contains("darkTheme")) {
             darkThemeOverride = settings.getBoolean("darkTheme", false)
         }
-        preset = TimerPreset(
-            settings.getInt("durationSeconds", 0).takeIf { it > 0 },
-            settings.getInt("diameterMm", 0).takeIf { it > 0 }
-        )
-        TimerSoundService.selectedDurationSeconds = preset.seconds
+        openWindows++
         TimerSoundService.beginSession(this, savedInstanceState?.getString("timerSession"))
 
         setContent {
@@ -74,10 +69,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 TimerScreen(
-                    seconds, running, timerClock.isCompleted, timerClock.isStopped, preset,
-                    TimerSoundService.voiceRequested, TimerSoundService.voiceStatus,
+                    seconds, running, timerClock.isCompleted, timerClock.isStopped, TimerSoundService.preset,
+                    TimerSoundService.voiceEnabled, TimerSoundService.voiceStatus,
                     TimerSoundService.soundUnavailable,
-                    ::onVoiceToggle, ::onPresetSelected,
+                    ::onVoiceToggle, { TimerSoundService.selectPreset(this, it) },
                     darkTheme = darkTheme,
                     onThemeToggle = { onThemeSelected(!darkTheme) }
                 ) { TimerSoundService.setTimerRunning(this, !timerClock.isRunning) }
@@ -97,7 +92,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing) {
+        openWindows--
+        if (isFinishing && openWindows == 0) {
             TimerSoundService.endSession(this)
         }
         super.onDestroy()
@@ -111,18 +107,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun onPresetSelected(selection: TimerPreset) {
-        if (timerClock.isRunning) return
-        preset = selection
-        TimerSoundService.selectedDurationSeconds = selection.seconds
-        settings.edit {
-            putInt("durationSeconds", selection.seconds ?: 0)
-            putInt("diameterMm", selection.diameterMm ?: 0)
-        }
-    }
-
     private fun onThemeSelected(darkTheme: Boolean) {
         darkThemeOverride = darkTheme
         settings.edit { putBoolean("darkTheme", darkTheme) }
+    }
+
+    private companion object {
+        // Stopped windows still own the shared session while another task is in front.
+        var openWindows = 0
     }
 }

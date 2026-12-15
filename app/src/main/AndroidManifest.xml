@@ -33,7 +33,7 @@
             android:name=".TimerSoundService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback|microphone"
-            android:stopWithTask="true" />
+            android:stopWithTask="false" />
     </application>
 
 </manifest>

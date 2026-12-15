@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -23,10 +24,26 @@ import org.junit.Test
 
 class VoiceControlTest {
     @get:Rule(order = 0)
-    val permissions: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
+    val settings = TimerSettingsRule()
 
     @get:Rule(order = 1)
+    val permissions: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
+
+    @get:Rule(order = 2)
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun deniedMicrophoneTurnsOffSwitchAndDoesNotRestartOnRecreation() {
+        val toggle = compose.onNodeWithContentDescription("Голосовое управление")
+        toggle.performClick()
+        toggle.assertIsOn()
+        val context = compose.activity.applicationContext
+        compose.runOnIdle { TimerSoundService.microphoneDenied(context) }
+        toggle.assertIsOff()
+        compose.activityRule.scenario.recreate()
+        toggle.assertIsOff()
+        compose.runOnIdle { assertFalse(TimerSoundService.voiceEnabled) }
+    }
 
     @Test
     @SdkSuppress(minSdkVersion = 29)
