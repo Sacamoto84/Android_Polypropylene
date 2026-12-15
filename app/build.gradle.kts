@@ -18,6 +18,11 @@ android {
         versionCode = 1
         versionName = "1.0"
 
+        // JNA also ships legacy ABIs without a matching Vosk library.
+        ndk {
+            abiFilters += setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+        }
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
