@@ -28,7 +28,6 @@
     <string name="voice_permission_denied">Разрешите доступ к микрофону в настройках приложения</string>
     <string name="voice_error">Не удалось запустить голосовое управление</string>
     <string name="voice_off">Выключить микрофон</string>
-    <string name="voice_notification_hint">Разрешите уведомления, чтобы выключать микрофон из шторки.</string>
     <string name="timer_sound_channel">Звук таймера</string>
     <string name="timer_sound_unavailable">Звук недоступен. Следите за временем на экране.</string>
     <string name="timer_sound_running">Таймер подаёт сигнал каждую секунду</string>

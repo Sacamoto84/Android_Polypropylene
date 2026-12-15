@@ -134,11 +134,14 @@ class TimerSoundService : Service() {
     }
 
     private fun updateNotification() {
-        if (foregroundTypes == 0) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(voiceEnabled))
+        // Android 13+ still requires the notification passed to startForeground,
+        // but the app does not request access to the notification drawer.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && foregroundTypes != 0) {
+            val manager = getSystemService(NotificationManager::class.java)
+            if (manager.areNotificationsEnabled()) {
+                manager.notify(NOTIFICATION_ID, notification(voiceEnabled))
+            }
+        }
     }
 
     private fun notification(listening: Boolean): Notification {

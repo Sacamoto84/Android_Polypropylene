@@ -2,7 +2,6 @@ package com.mmz.pipetimer
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,24 +29,15 @@ class MainActivity : ComponentActivity() {
     private val settings by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
     private var preset by mutableStateOf(TimerPreset())
     private var darkThemeOverride by mutableStateOf<Boolean?>(null)
-    private var showVoiceNotificationHint by mutableStateOf(false)
     private val requestMicrophone = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            lifecycleScope.launch { withResumed { enableVoiceFromToggle() } }
+            lifecycleScope.launch {
+                withResumed { TimerSoundService.enableVoice(this@MainActivity, true) }
+            }
         } else {
             TimerSoundService.microphoneDenied()
-        }
-    }
-    private val requestVoiceNotifications = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) {
-        lifecycleScope.launch {
-            withResumed {
-                showVoiceNotificationHint = needsNotificationPermission()
-                TimerSoundService.enableVoice(this@MainActivity, true)
-            }
         }
     }
 
@@ -88,7 +78,6 @@ class MainActivity : ComponentActivity() {
                     TimerSoundService.voiceRequested, TimerSoundService.voiceStatus,
                     TimerSoundService.soundUnavailable,
                     ::onVoiceToggle, ::onPresetSelected,
-                    showVoiceNotificationHint = showVoiceNotificationHint,
                     darkTheme = darkTheme,
                     onThemeToggle = { onThemeSelected(!darkTheme) }
                 ) { TimerSoundService.setTimerRunning(this, !timerClock.isRunning) }
@@ -103,7 +92,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        showVoiceNotificationHint = needsNotificationPermission()
         TimerSoundService.restoreTimer(this)
         TimerSoundService.restoreVoice(this)
     }
@@ -116,25 +104,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onVoiceToggle(enabled: Boolean) {
-        when {
-            !enabled -> TimerSoundService.enableVoice(this, false)
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
-                requestMicrophone.launch(Manifest.permission.RECORD_AUDIO)
-            else -> enableVoiceFromToggle()
-        }
-    }
-
-    private fun enableVoiceFromToggle() {
-        if (needsNotificationPermission()) {
-            requestVoiceNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (enabled && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestMicrophone.launch(Manifest.permission.RECORD_AUDIO)
         } else {
-            TimerSoundService.enableVoice(this, true)
+            TimerSoundService.enableVoice(this, enabled)
         }
     }
-
-    private fun needsNotificationPermission(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
 
     private fun onPresetSelected(selection: TimerPreset) {
         if (timerClock.isRunning) return

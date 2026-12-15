@@ -1,6 +1,7 @@
 package com.mmz.pipetimer
 
 import android.Manifest
+import android.app.NotificationManager
 import android.media.AudioManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -22,11 +23,7 @@ import org.junit.Test
 
 class VoiceControlTest {
     @get:Rule(order = 0)
-    val permissions: GrantPermissionRule = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
-    } else {
-        GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
-    }
+    val permissions: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
 
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
@@ -46,6 +43,9 @@ class VoiceControlTest {
         compose.onNodeWithText(listening).assertIsDisplayed()
 
         val context = compose.activity.applicationContext
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            assertFalse(context.getSystemService(NotificationManager::class.java).areNotificationsEnabled())
+        }
         val power = context.getSystemService(PowerManager::class.java)
         val audio = context.getSystemService(AudioManager::class.java)
         try {

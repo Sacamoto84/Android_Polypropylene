@@ -76,7 +76,6 @@ internal fun TimerScreen(
     soundUnavailable: Boolean,
     onVoiceToggle: (Boolean) -> Unit,
     onPresetSelected: (TimerPreset) -> Unit,
-    showVoiceNotificationHint: Boolean,
     darkTheme: Boolean,
     onThemeToggle: () -> Unit,
     onToggle: () -> Unit
@@ -122,7 +121,7 @@ internal fun TimerScreen(
                             WeldingTable(Modifier.weight(3f), compact = availableHeight < 460.dp)
                             TimerControls(seconds, running, completed, stopped, Modifier.weight(2f), onToggle) {
                                 TimerPresetControl(preset, running, onPresetSelected)
-                                VoiceControl(voiceEnabled, voiceStatus, showVoiceNotificationHint, onVoiceToggle)
+                                VoiceControl(voiceEnabled, voiceStatus, onVoiceToggle)
                             }
                         }
                     } else {
@@ -136,7 +135,7 @@ internal fun TimerScreen(
                                 Modifier.heightIn(max = availableHeight * 0.58f), onToggle
                             ) {
                                 TimerPresetControl(preset, running, onPresetSelected)
-                                VoiceControl(voiceEnabled, voiceStatus, showVoiceNotificationHint, onVoiceToggle)
+                                VoiceControl(voiceEnabled, voiceStatus, onVoiceToggle)
                             }
                         }
                     }
@@ -299,7 +298,7 @@ private fun TimerPresetControl(preset: TimerPreset, running: Boolean, onSelect: 
 }
 
 @Composable
-private fun VoiceControl(enabled: Boolean, status: Int?, showNotificationHint: Boolean, onToggle: (Boolean) -> Unit) {
+private fun VoiceControl(enabled: Boolean, status: Int?, onToggle: (Boolean) -> Unit) {
     val label = stringResource(R.string.voice_control)
     Row(
         Modifier.fillMaxWidth().padding(top = 8.dp)
@@ -315,14 +314,6 @@ private fun VoiceControl(enabled: Boolean, status: Int?, showNotificationHint: B
     if (status != null) {
         Text(
             stringResource(status),
-            Modifier.fillMaxWidth(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-    if (showNotificationHint) {
-        Text(
-            stringResource(R.string.voice_notification_hint),
             Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
