@@ -34,6 +34,7 @@ internal class TimerClock(private val nowNanos: () -> Long = SystemClock::elapse
     private var baseFrames = 0L
     private var silentSince: Long? = null
     private var playback: PlaybackPosition? = null
+    private var playbackSince = 0L
 
     val seconds: Long
         get() = (elapsedFrames() / TimerPlayback.SAMPLE_RATE)
@@ -103,12 +104,28 @@ internal class TimerClock(private val nowNanos: () -> Long = SystemClock::elapse
 
     fun waitForSound() {
         if (playback != null) return
-        baseFrames = elapsedFrames()
+        playbackSince = nowNanos()
+        baseFrames = elapsedFrames(playbackSince)
         silentSince = null
     }
 
     fun attach(audio: PlaybackPosition) {
+        if (silentSince != null) waitForSound()
         playback = audio
+    }
+
+    // Let audio drive the display through normal output latency. If delivery falls
+    // far behind, account for the entire gap before releasing or replacing the track.
+    fun recoverStalledPlayback(): Boolean {
+        val audio = playback ?: return false
+        val now = nowNanos()
+        val expected = TimerPlayback.framesForNanos(now - playbackSince)
+        val actual = audio.presentedFrames()
+        if (expected - actual < TimerPlayback.SAMPLE_RATE / 2) return false
+        baseFrames += expected
+        silentSince = now
+        playback = null
+        return true
     }
 
     fun detach(audio: PlaybackPosition) {

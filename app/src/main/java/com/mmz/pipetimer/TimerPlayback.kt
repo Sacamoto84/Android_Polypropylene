@@ -49,6 +49,15 @@ internal class TimerPlayback private constructor(private val track: AudioTrack) 
     override fun presentedFrames(): Long {
         // A position callback already queued on the main looper can outlive the track.
         if (released) return position
+        return try {
+            readPosition()
+        } catch (_: IllegalStateException) {
+            // A dead track stops advancing. The clock watchdog will replace it.
+            position
+        }
+    }
+
+    private fun readPosition(): Long {
         val now = System.nanoTime()
         val head = unwrap(track.playbackHeadPosition.toLong(), headFrames)
         headFrames = maxOf(headFrames, head)
@@ -136,6 +145,8 @@ internal class TimerPlayback private constructor(private val track: AudioTrack) 
             buffer.addTone(0, cue.durationMillis, cue.frequency)
             return createTrack(buffer, leadInFrames = 0, repeats = 0)
         }
+
+        fun createEndCue(): TimerPlayback = createTrack(endCueBuffer(), leadInFrames = 0, repeats = 0)
 
         fun create(context: Context, leadInFrames: Int, remainingFrames: Long?, playStartCue: Boolean): TimerPlayback {
             val beep = context.resources.openRawResource(R.raw.beep).use { it.readBytes() }

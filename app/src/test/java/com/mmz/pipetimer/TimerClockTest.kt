@@ -167,6 +167,42 @@ class TimerClockTest {
     }
 
     @Test
+    fun stalledPlaybackIncludesMissingTimeAndReachesDeadline() {
+        clock.start(5)
+        clock.waitForSound()
+        clock.attach(audio)
+        frames = 38_400
+        now = 1_000_000_000L
+        assertFalse(clock.recoverStalledPlayback())
+        now = 1_500_000_000L
+        assertTrue(clock.recoverStalledPlayback())
+        clock.detach(audio)
+        assertEquals(72_000L, clock.snapshot().frames)
+        assertFalse(clock.needsPlayback)
+        now = 5_000_000_000L
+        assertTrue(clock.completeIfDue())
+        assertEquals(5L, clock.seconds)
+    }
+
+    @Test
+    fun replacementTrackResumesAtNextTickWithoutCountingTheStallTwice() {
+        clock.waitForSound()
+        clock.attach(audio)
+        now = 750_000_000L
+        assertTrue(clock.recoverStalledPlayback())
+        clock.waitForSound()
+        assertEquals(12_000, clock.framesUntilNextSecond)
+        clock.attach { 12_000 }
+        now = 1_000_000_000L
+        assertFalse(clock.recoverStalledPlayback())
+        assertEquals(1L, clock.seconds)
+        clock.stop()
+        now = 3_000_000_000L
+        assertFalse(clock.recoverStalledPlayback())
+        assertEquals(1L, clock.seconds)
+    }
+
+    @Test
     fun longSilentIntervalDoesNotOverflow() {
         clock.continueSilently()
         now += 7L * 24 * 3600 * 1_000_000_000

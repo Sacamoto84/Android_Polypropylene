@@ -3,8 +3,10 @@ package com.mmz.pipetimer
 import android.Manifest
 import android.content.Context
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
 import androidx.annotation.RequiresPermission
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -39,7 +41,7 @@ internal object VoiceCommands {
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     suspend fun listen(
         context: Context,
-        onListening: () -> Unit,
+        onMicrophoneState: (silenced: Boolean) -> Unit,
         onCommand: (TimerVoiceCommand) -> Unit
     ) = withContext(Dispatchers.IO) {
         // A recreated activity waits until the previous session releases the microphone.
@@ -64,12 +66,22 @@ internal object VoiceCommands {
                         ensureActive()
                         recorder.startRecording()
                         check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-                        withContext(Dispatchers.Main) { onListening() }
+                        val audio = context.getSystemService(AudioManager::class.java)
+                        var silenced: Boolean? = null
 
                         while (true) {
                             ensureActive()
                             val count = recorder.read(buffer, 0, buffer.size)
                             check(count > 0) { "Microphone read failed: $count" }
+                            // Android can deliver silence while the recorder is still recording.
+                            val muted = audio.isMicrophoneMute || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                                recorder.activeRecordingConfiguration?.isClientSilenced == true)
+                            if (muted != silenced) {
+                                silenced = muted
+                                if (muted) recognizer.reset()
+                                withContext(Dispatchers.Main) { onMicrophoneState(muted) }
+                            }
+                            if (muted) continue
                             if (recognizer.acceptWaveForm(buffer, count)) {
                                 val text = JSONObject(recognizer.result).optString("text")
                                 val command = TimerVoiceCommand.fromText(text)

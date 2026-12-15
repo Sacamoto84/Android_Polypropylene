@@ -73,6 +73,7 @@ internal fun TimerScreen(
     preset: TimerPreset,
     voiceEnabled: Boolean,
     voiceStatus: Int?,
+    soundUnavailable: Boolean,
     onVoiceToggle: (Boolean) -> Unit,
     onPresetSelected: (TimerPreset) -> Unit,
     showVoiceNotificationHint: Boolean,
@@ -102,6 +103,13 @@ internal fun TimerScreen(
                             )
                         )
                     }
+                }
+                if (soundUnavailable) {
+                    Text(
+                        stringResource(R.string.timer_sound_unavailable),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
                     val availableHeight = maxHeight

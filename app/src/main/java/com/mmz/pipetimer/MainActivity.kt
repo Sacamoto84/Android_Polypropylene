@@ -61,22 +61,7 @@ class MainActivity : ComponentActivity() {
             settings.getInt("diameterMm", 0).takeIf { it > 0 }
         )
         TimerSoundService.selectedDurationSeconds = preset.seconds
-        // The live clock can receive voice commands after the activity saves its state.
-        if (!timerSessionActive) {
-            savedInstanceState?.getBundle("timer")?.let { state ->
-                timerClock.restore(
-                    TimerSnapshot(
-                        state.getLong("frames"),
-                        state.getLong("savedAtNanos"),
-                        state.getBoolean("running"),
-                        state.getInt("durationSeconds").takeIf { it > 0 },
-                        state.getBoolean("completed"),
-                        state.getBoolean("stopped")
-                    )
-                )
-            }
-            timerSessionActive = true
-        }
+        TimerSoundService.beginSession(this, savedInstanceState?.getString("timerSession"))
 
         setContent {
             val darkTheme = darkThemeOverride ?: isSystemInDarkTheme()
@@ -100,6 +85,7 @@ class MainActivity : ComponentActivity() {
                 TimerScreen(
                     seconds, running, timerClock.isCompleted, timerClock.isStopped, preset,
                     TimerSoundService.voiceRequested, TimerSoundService.voiceStatus,
+                    TimerSoundService.soundUnavailable,
                     ::onVoiceToggle, ::onPresetSelected,
                     showVoiceNotificationHint = showVoiceNotificationHint,
                     darkTheme = darkTheme,
@@ -110,15 +96,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        val snapshot = timerClock.snapshot()
-        outState.putBundle("timer", Bundle().apply {
-            putLong("frames", snapshot.frames)
-            putLong("savedAtNanos", snapshot.savedAtNanos)
-            putBoolean("running", snapshot.running)
-            putInt("durationSeconds", snapshot.durationSeconds ?: 0)
-            putBoolean("completed", snapshot.completed)
-            putBoolean("stopped", snapshot.stopped)
-        })
+        outState.putString("timerSession", TimerSoundService.saveSession())
         super.onSaveInstanceState(outState)
     }
 
@@ -132,7 +110,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         if (isFinishing) {
             TimerSoundService.endSession(this)
-            timerSessionActive = false
         }
         super.onDestroy()
     }
@@ -173,7 +150,4 @@ class MainActivity : ComponentActivity() {
         settings.edit().putBoolean("darkTheme", darkTheme).apply()
     }
 
-    private companion object {
-        var timerSessionActive = false
-    }
 }
