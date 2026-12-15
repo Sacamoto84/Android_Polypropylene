@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
@@ -70,6 +71,24 @@ class TimerScreenTest {
         compose.waitUntil(10_000) { compose.runOnIdle { timerClock.isCompleted } }
         compose.onNodeWithText("Время вышло").assertIsDisplayed()
         compose.onNodeWithText("2 с").assertIsDisplayed()
+    }
+
+    @Test
+    fun releasingStopAfterCompletionDoesNotStartANewTimer() {
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle { TimerSoundService.selectPreset(compose.activity, TimerPreset(2)) }
+        compose.onNodeWithText("Старт").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("Стоп").performTouchInput { down(center) }
+        compose.waitUntil(10_000) { compose.runOnIdle { timerClock.isCompleted } }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("Старт").performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("Время вышло").assertIsDisplayed()
+        compose.onNodeWithText("2 с").assertIsDisplayed()
+        compose.onNodeWithText("Старт").performClick()
+        compose.runOnIdle { assertTrue(timerClock.isRunning) }
     }
 
     @Test

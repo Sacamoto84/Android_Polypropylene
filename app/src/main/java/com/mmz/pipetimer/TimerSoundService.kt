@@ -58,7 +58,7 @@ class TimerSoundService : Service() {
 
     private fun refresh(initialType: Int = 0) {
         if (voiceEnabled && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            markMicrophoneDenied(this)
+            markVoiceDisabled(this, R.string.voice_permission_denied)
         }
 
         val play = mediaRequested || cueJob?.isActive == true
@@ -83,25 +83,28 @@ class TimerSoundService : Service() {
             } else {
                 Log.w(TAG, "Could not start the timer service", error)
                 soundUnavailable = timerClock.isRunning
-                pendingCue = null
+                cuePending = false
                 finish()
             }
             return
         }
 
         holdWakeLock()
-        val commandCue = pendingCue
-        pendingCue = null
-        if (commandCue == TimerCommandCue.START) retryPlayback = true
+        // Android may deliver the service start after the entire countdown has elapsed.
+        // Choose the cue from the current state, never from the original command.
+        val playCue = cuePending
+        cuePending = false
         if (timerClock.isRunning && playback == null && !soundUnavailable) {
+            if (playCue) retryPlayback = true
             timerClock.waitForSound()
             if (timerClock.completeIfDue()) {
-                saveSession()
-                refresh()
-                return
+                onTimerCompleted()
+            } else {
+                startPlayback(playStartCue = playCue)
             }
-            startPlayback(playStartCue = commandCue == TimerCommandCue.START)
-        } else if (commandCue != null && !playCommandCue(commandCue)) {
+        } else if (playCue && timerClock.isCompleted) {
+            finishTimerPlayback()
+        } else if (playCue && timerClock.isStopped && !playCommandCue(TimerCommandCue.STOP)) {
             refresh()
             return
         }
@@ -294,8 +297,7 @@ class TimerSoundService : Service() {
 
     private fun voiceFailed(error: Throwable) {
         Log.w(TAG, "Voice recognition stopped", error)
-        voiceEnabled = false
-        voiceStatus = R.string.voice_error
+        markVoiceDisabled(this, R.string.voice_error)
         refresh()
     }
 
@@ -344,14 +346,14 @@ class TimerSoundService : Service() {
         // Activity and service callbacks both access the session on the main thread.
         private var active: TimerSoundService? = null
         private var startPending = false
-        private var pendingCue: TimerCommandCue? = null
+        private var cuePending = false
         private val timerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         private var deadlineJob: Job? = null
         private var session: TimerSession? = null
         var soundUnavailable by mutableStateOf(false)
             private set
         private val mediaRequested: Boolean
-            get() = timerClock.isRunning || pendingCue != null
+            get() = timerClock.isRunning || cuePending
         var preset by mutableStateOf(TimerPreset())
             private set
         var voiceEnabled by mutableStateOf(false)
@@ -391,33 +393,45 @@ class TimerSoundService : Service() {
         fun setTimerRunning(context: Context, running: Boolean) {
             // Repeated voice commands must not restart a timer already in progress.
             if (running == timerClock.isRunning) return
-            if (!running) timerClock.stop()
+            if (!running) {
+                if (timerClock.recoverStalledPlayback()) active?.stopPlayback()
+                timerClock.stop()
+                if (timerClock.isCompleted) {
+                    onTimerCompleted()
+                    return
+                }
+            }
             active?.stopPlayback()
             if (running) {
                 soundUnavailable = false
                 timerClock.start(preset.seconds)
             }
             saveSession()
-            pendingCue = if (running) TimerCommandCue.START else TimerCommandCue.STOP
+            cuePending = true
             deadlineJob?.cancel()
             deadlineJob = null
             watchDeadline()
             update(context)
         }
 
+        private fun onTimerCompleted() {
+            saveSession()
+            // An existing track already contains the end cue. A pending service needs its own.
+            cuePending = active == null && (cuePending || startPending)
+            active?.finishTimerPlayback()
+        }
+
         private fun watchDeadline() {
             if (!timerClock.isRunning || deadlineJob?.isActive == true) return
             if (timerClock.completeIfDue()) {
-                saveSession()
-                active?.finishTimerPlayback()
+                onTimerCompleted()
                 return
             }
             deadlineJob = timerScope.launch {
                 while (timerClock.isRunning) {
                     active?.checkPlayback()
                     if (timerClock.completeIfDue()) {
-                        saveSession()
-                        active?.finishTimerPlayback()
+                        onTimerCompleted()
                         break
                     }
                     val frames = timerClock.remainingFrames ?: TimerPlayback.SAMPLE_RATE.toLong()
@@ -451,19 +465,19 @@ class TimerSoundService : Service() {
             update(context)
         }
 
-        private fun markMicrophoneDenied(context: Context) {
+        private fun markVoiceDisabled(context: Context, status: Int) {
             saveVoicePreference(context, false)
             voiceEnabled = false
-            voiceStatus = R.string.voice_permission_denied
+            voiceStatus = status
         }
 
         fun microphoneDenied(context: Context) {
-            markMicrophoneDenied(context)
+            markVoiceDisabled(context, R.string.voice_permission_denied)
             update(context)
         }
 
         fun endSession(context: Context) {
-            pendingCue = null
+            cuePending = false
             deadlineJob?.cancel()
             deadlineJob = null
             active?.stopPlayback()
@@ -494,10 +508,9 @@ class TimerSoundService : Service() {
             } catch (error: RuntimeException) {
                 Log.w(TAG, "Could not start the timer service", error)
                 soundUnavailable = timerClock.isRunning
-                pendingCue = null
+                cuePending = false
                 if (voiceEnabled) {
-                    voiceEnabled = false
-                    voiceStatus = R.string.voice_error
+                    markVoiceDisabled(context, R.string.voice_error)
                 }
                 timerClock.continueSilently()
             }

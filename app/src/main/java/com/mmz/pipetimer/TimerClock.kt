@@ -69,9 +69,12 @@ internal class TimerClock(private val nowNanos: () -> Long = SystemClock::elapse
     }
 
     fun stop() {
+        if (!isRunning) return
+        // Freeze one sample so a late stop cannot overwrite an elapsed deadline.
         baseFrames = elapsedFrames()
         playback = null
         silentSince = null
+        if (completeIfDue()) return
         isRunning = false
         isStopped = true
     }

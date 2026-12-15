@@ -2,6 +2,8 @@ package com.mmz.pipetimer
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.ContextWrapper
+import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -40,6 +42,24 @@ class VoiceControlTest {
         val context = compose.activity.applicationContext
         compose.runOnIdle { TimerSoundService.microphoneDenied(context) }
         toggle.assertIsOff()
+        compose.activityRule.scenario.recreate()
+        toggle.assertIsOff()
+        compose.runOnIdle { assertFalse(TimerSoundService.voiceEnabled) }
+    }
+
+    @Test
+    fun failedServiceStartDoesNotEnableTheMicrophoneOnResume() {
+        val context = object : ContextWrapper(compose.activity) {
+            override fun startForegroundService(service: Intent): Nothing =
+                throw IllegalStateException("Service unavailable")
+
+            override fun startService(service: Intent): Nothing =
+                throw IllegalStateException("Service unavailable")
+        }
+        compose.runOnIdle { TimerSoundService.enableVoice(context, true) }
+        val toggle = compose.onNodeWithContentDescription("Голосовое управление")
+        toggle.assertIsOff()
+        compose.onNodeWithText("Не удалось запустить голосовое управление").assertIsDisplayed()
         compose.activityRule.scenario.recreate()
         toggle.assertIsOff()
         compose.runOnIdle { assertFalse(TimerSoundService.voiceEnabled) }

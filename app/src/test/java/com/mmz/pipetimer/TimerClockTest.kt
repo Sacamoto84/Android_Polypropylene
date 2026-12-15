@@ -49,6 +49,34 @@ class TimerClockTest {
     }
 
     @Test
+    fun stopAtOrAfterDeadlineKeepsCompletionAndClampsElapsedTime() {
+        clock.start(1)
+        now = 1_000_000_000L
+        clock.stop()
+        assertTrue(clock.isCompleted)
+        assertFalse(clock.isStopped)
+
+        clock.start(1)
+        clock.attach { TimerPlayback.SAMPLE_RATE + 12_480L }
+        clock.stop()
+        clock.stop()
+        assertTrue(clock.isCompleted)
+        assertFalse(clock.isStopped)
+        assertFalse(clock.isRunning)
+        assertEquals(TimerPlayback.SAMPLE_RATE.toLong(), clock.snapshot().frames)
+    }
+
+    @Test
+    fun stopOneFrameBeforeDeadlineRemainsManual() {
+        clock.start(1)
+        clock.attach { TimerPlayback.SAMPLE_RATE - 1L }
+        clock.stop()
+        assertTrue(clock.isStopped)
+        assertFalse(clock.isCompleted)
+        assertEquals(TimerPlayback.SAMPLE_RATE - 1L, clock.snapshot().frames)
+    }
+
+    @Test
     fun resumedAudioHasOnlyTheRemainingSilenceThenOneSecondOfLoopData() {
         clock.attach { 36_000 }
         clock.continueSilently()

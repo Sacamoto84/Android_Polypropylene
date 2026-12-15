@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -188,19 +189,22 @@ private fun TimerControls(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
         )
-        Button(
-            onClick = onToggle,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (running) RunningGreen else PipeBlue,
-                contentColor = Color.White
-            )
-        ) {
-            Text(
-                text = stringResource(if (running) R.string.timer_stop else R.string.timer_start),
-                style = MaterialTheme.typography.titleLarge
-            )
+        // A change of action must cancel a press that is still in progress.
+        key(running) {
+            Button(
+                onClick = onToggle,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (running) RunningGreen else PipeBlue,
+                    contentColor = Color.White
+                )
+            ) {
+                Text(
+                    text = stringResource(if (running) R.string.timer_stop else R.string.timer_start),
+                    style = MaterialTheme.typography.titleLarge
+                )
+            }
         }
         settingsControls()
     }

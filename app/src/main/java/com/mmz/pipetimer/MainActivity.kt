@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
                     ::onVoiceToggle, { TimerSoundService.selectPreset(this, it) },
                     darkTheme = darkTheme,
                     onThemeToggle = { onThemeSelected(!darkTheme) }
-                ) { TimerSoundService.setTimerRunning(this, !timerClock.isRunning) }
+                ) { TimerSoundService.setTimerRunning(this, !running) }
             }
         }
     }
